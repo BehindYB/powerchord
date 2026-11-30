@@ -113,6 +113,14 @@ export {
   fetchServerContextWindow,
 } from './models/context.ts';
 export {
+  fetchResidency,
+  unloadModel,
+  type ModelResidency,
+  type ModelServerKind,
+  type ResidentModel,
+  type ServerResidency,
+} from './models/residency.ts';
+export {
   WORKSPACE_TOOLS,
   type ToolAccess,
   type WorkspaceTool,

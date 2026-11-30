@@ -1,11 +1,13 @@
 import {
   discoverServers,
+  fetchResidency,
   listModels,
   type ModelEndpoint,
   localInterfaceAddresses,
   normalizeBaseUrl,
   planDiscovery,
   readNeighborAddresses,
+  unloadModel,
 } from '@powerchord/core';
 import { ipcMain, type WebContents } from 'electron';
 import {
@@ -33,20 +35,32 @@ export async function endpointConnection(endpoint: StoredModelEndpoint): Promise
 }
 
 async function describeEndpoint(endpoint: StoredModelEndpoint): Promise<ModelEndpointInfo> {
+  const connection = await endpointConnection(endpoint);
   try {
-    const models = await listModels(
-      await endpointConnection(endpoint),
-      AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    );
-    return { ...endpoint, online: true, models, error: null };
+    const [models, residency] = await Promise.all([
+      listModels(connection, AbortSignal.timeout(PROBE_TIMEOUT_MS)),
+      fetchResidency(connection, AbortSignal.timeout(PROBE_TIMEOUT_MS)),
+    ]);
+    return { ...endpoint, online: true, models, error: null, residency };
   } catch (error) {
     return {
       ...endpoint,
       online: false,
       models: [],
       error: error instanceof Error ? error.message : String(error),
+      residency: null,
     };
   }
+}
+
+/** Unloads a model, asking the server again which kind it is rather than trusting the caller. */
+async function unload(endpointId: string, model: string): Promise<void> {
+  const endpoint = await findEndpoint(endpointId);
+  if (!endpoint) throw new Error('Unknown server');
+  const connection = await endpointConnection(endpoint);
+  const residency = await fetchResidency(connection, AbortSignal.timeout(PROBE_TIMEOUT_MS));
+  if (!residency) throw new Error('This server does not support unloading models.');
+  await unloadModel(connection, residency.server, model);
 }
 
 export async function listEndpointInfos(): Promise<ModelEndpointInfo[]> {
@@ -70,7 +84,7 @@ async function addEndpoint(
   );
   const stored = await addModelEndpoint(baseUrl, name?.trim() || new URL(baseUrl).host);
   if (apiKey) await setSecret(`endpoint:${stored.id}`, apiKey);
-  return { ...stored, online: true, models, error: null };
+  return { ...stored, online: true, models, error: null, residency: null };
 }
 
 async function discover(sender: WebContents): Promise<DiscoveryResult> {
@@ -129,4 +143,10 @@ export function registerModelHandlers(): void {
     await deleteSecret(`endpoint:${id}`);
   });
   ipcMain.handle(IpcChannel.DiscoverModelServers, (event) => discover(event.sender));
+  ipcMain.handle(IpcChannel.UnloadModel, (_event, endpointId: unknown, model: unknown) => {
+    if (typeof endpointId !== 'string' || typeof model !== 'string') {
+      throw new Error('Invalid model');
+    }
+    return unload(endpointId, model);
+  });
 }

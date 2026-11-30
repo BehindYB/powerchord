@@ -52,6 +52,7 @@ export const IpcChannel = {
   AddModelEndpoint: 'models:add-endpoint',
   RemoveModelEndpoint: 'models:remove-endpoint',
   DiscoverModelServers: 'models:discover',
+  UnloadModel: 'models:unload',
   DiscoveryProgress: 'models:discover-progress',
   GetHub: 'hub:get',
   HubChanged: 'hub:changed',
@@ -298,6 +299,14 @@ export interface ModelEndpointInfo {
   online: boolean;
   models: string[];
   error: string | null;
+  /**
+   * Models the server keeps in memory; null when the server has no documented way to report
+   * them (supported: llama.cpp in router mode, LM Studio, Ollama).
+   */
+  residency: {
+    server: 'llama.cpp' | 'lm-studio' | 'ollama';
+    models: { id: string; state: 'loaded' | 'loading' | 'sleeping' }[];
+  } | null;
 }
 
 export interface DiscoveryResult {
@@ -470,6 +479,8 @@ export interface PowerChordApi {
   /** Verifies that the address serves an OpenAI-compatible API, then saves it. */
   addModelEndpoint(baseUrl: string, name?: string, apiKey?: string): Promise<ModelEndpointInfo>;
   removeModelEndpoint(endpointId: string): Promise<void>;
+  /** Unloads a model from a server that supports it, freeing the (V)RAM it holds. */
+  unloadModel(endpointId: string, model: string): Promise<void>;
   /** Scans the user's private networks for model servers. Runs only when the user asks. */
   discoverModelServers(): Promise<DiscoveryResult>;
   onDiscoveryProgress(listener: (progress: DiscoveryProgress) => void): () => void;

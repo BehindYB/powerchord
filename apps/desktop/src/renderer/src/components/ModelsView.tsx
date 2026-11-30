@@ -5,6 +5,8 @@ import { useModelEndpoints } from '../hooks/useModelEndpoints';
 const BUTTON =
   'rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50';
 
+const STATE_LABELS = { loaded: 'loaded', loading: 'loading…', sleeping: 'sleeping' } as const;
+
 export function ModelsView() {
   const { endpoints, loading, refresh } = useModelEndpoints();
   const [address, setAddress] = useState('');
@@ -16,6 +18,20 @@ export function ModelsView() {
   const [scanning, setScanning] = useState(false);
 
   useEffect(() => window.powerchord.onDiscoveryProgress(setProgress), []);
+
+  const [unloading, setUnloading] = useState<string | null>(null);
+  const unload = async (endpointId: string, model: string) => {
+    setUnloading(`${endpointId}:${model}`);
+    setMessage(null);
+    try {
+      await window.powerchord.unloadModel(endpointId, model);
+      await refresh();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setUnloading(null);
+    }
+  };
 
   const add = async (baseUrl: string, name?: string, key?: string) => {
     setAdding(true);
@@ -91,6 +107,43 @@ export function ModelsView() {
                   ? `${endpoint.models.length} model${endpoint.models.length === 1 ? '' : 's'}: ${endpoint.models.join(', ')}`
                   : `Offline: ${endpoint.error ?? 'not reachable'}`}
               </p>
+              {endpoint.residency && (
+                <div className="mt-3 border-t border-border pt-3 text-sm">
+                  <p className="text-xs font-medium text-muted">In memory</p>
+                  {endpoint.residency.models.length === 0 ? (
+                    <p className="mt-1 text-muted">No model is loaded.</p>
+                  ) : (
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {endpoint.residency.models.map((model) => {
+                        const key = `${endpoint.id}:${model.id}`;
+                        return (
+                          <li key={model.id} className="flex items-center gap-2">
+                            <span className="truncate font-mono text-xs">{model.id}</span>
+                            <span
+                              className="text-xs text-muted"
+                              title={
+                                model.state === 'sleeping'
+                                  ? 'Idle: the server released the weights and reloads them on the next request.'
+                                  : undefined
+                              }
+                            >
+                              {STATE_LABELS[model.state]}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={unloading === key || model.state === 'loading'}
+                              onClick={() => void unload(endpoint.id, model.id)}
+                              className="ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-hover disabled:opacity-50"
+                            >
+                              {unloading === key ? 'Unloading…' : 'Unload'}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

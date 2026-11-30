@@ -75,6 +75,7 @@ const api: PowerChordApi = {
     ipcRenderer.invoke(IpcChannel.AddModelEndpoint, baseUrl, name, apiKey),
   removeModelEndpoint: (endpointId) =>
     ipcRenderer.invoke(IpcChannel.RemoveModelEndpoint, endpointId),
+  unloadModel: (endpointId, model) => ipcRenderer.invoke(IpcChannel.UnloadModel, endpointId, model),
   discoverModelServers: () => ipcRenderer.invoke(IpcChannel.DiscoverModelServers),
   onDiscoveryProgress: (listener) =>
     subscribe<DiscoveryProgress>(IpcChannel.DiscoveryProgress, listener),
